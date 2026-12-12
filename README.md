@@ -13,40 +13,155 @@
   - **Стикеры**: `sendSticker`, `uploadStickerFile`, `createNewStickerSet`, `addStickerToSet`, `replaceStickerInSet`, `deleteStickerFromSet`, `setStickerPositionInSet`, `setStickerEmojiList`, `setStickerSetThumbnail`, `setStickerSetTitle`, `deleteStickerSet`, `getStickerSet`, `getCustomEmojiStickers`, `getOwnedStickerSets`.
   - **Вебхук и обновления**: `getUpdates`, `setWebhook`, `deleteWebhook`, `getWebhookInfo`, `closeConnection`, `logOut`, а также `updatesFlow` (long polling) и `parseWebhookUpdate`.
 
-## Быстрый старт
+## Подключение
+
+Библиотека собрана под **JVM 17+**. Зависимости Ktor Client, Coroutines и `kotlinx.serialization` объявлены как `api` и подтягиваются автоматически.
+
+### Вариант 1: Через JitPack (Gradle Kotlin DSL)
+
+Добавьте репозиторий JitPack в `settings.gradle.kts` (или в `repositories` вашего `build.gradle.kts`):
+
+```kotlin
+dependencyResolutionManagement {
+    repositories {
+        mavenCentral()
+        maven("https://jitpack.io")
+    }
+}
+```
+
+Подключите SDK в `build.gradle.kts`:
+
+```kotlin
+dependencies {
+    implementation("com.github.BlackRandomCraft:wbchat-sdk-kotlin:main-SNAPSHOT")
+}
+```
+
+> Вместо `main-SNAPSHOT` можно указать конкретный тег релиза или короткий хеш коммита.
+
+### Вариант 2: Локальный Maven (`mavenLocal`)
+
+Опубликуйте артефакт локально из корня репозитория `wbchat-sdk-kotlin`:
+
+```bash
+./gradlew publishToMavenLocal
+```
+
+Затем подключите его в своём проекте:
+
+```kotlin
+repositories {
+    mavenCentral()
+    mavenLocal()
+}
+
+dependencies {
+    implementation("ru.wb.chat:wbchat-sdk-kotlin:0.1.0")
+}
+```
+
+### Вариант 3: Composite Build (подключение исходников)
+
+Удобно при совместной разработке или отладке SDK. В `settings.gradle.kts` вашего проекта укажите путь к локальной копии репозитория:
+
+```kotlin
+includeBuild("../wbchat-sdk-kotlin")
+```
+
+И добавьте зависимость в `build.gradle.kts`:
+
+```kotlin
+dependencies {
+    implementation("ru.wb.chat:wbchat-sdk-kotlin:0.1.0")
+}
+```
+
+## Быстрый старт (пример бота)
 
 ```kotlin
 import kotlinx.coroutines.runBlocking
 import ru.wb.chat.sdk.*
+import ru.wb.chat.sdk.api.*
 import ru.wb.chat.sdk.models.*
 
 fun main() = runBlocking {
-    val client = WbChatClient(token = System.getenv("WB_BOT_TOKEN"))
+    val token = System.getenv("WB_BOT_TOKEN")
+        ?: error("Укажите токен бота в переменной окружения WB_BOT_TOKEN")
+
+    val client = WbChatClient(
+        WbChatConfig(
+            token = token,
+            maxRetriesOn429 = 3,
+        )
+    )
 
     client.use { bot ->
         val me = bot.getMe()
         println("Запущен бот: ${me.firstName} (@${me.username})")
 
         bot.updatesFlow().collect { update ->
-            val msg = update.message ?: return@collect
-            if (msg.text == "/start") {
-                bot.sendMessage(
-                    chatId = msg.chat.id,
-                    text = "Привет! Я бот на <b>wbchat-sdk-kotlin</b>.",
-                    parseMode = ParseMode.HTML,
-                    replyMarkup = ReplyMarkup.inline(
-                        listOf(
-                            listOf(
-                                InlineKeyboardButton(text = "Нажми меня", callbackData = "ping")
-                            )
+            // Обработка входящих сообщений
+            update.message?.let { msg ->
+                when (msg.text) {
+                    "/start" -> {
+                        bot.sendMessage(
+                            chatId = msg.chat.id,
+                            text = "Привет! Я бот на <b>wbchat-sdk-kotlin</b>.",
+                            parseMode = ParseMode.HTML,
+                            replyMarkup = inlineKeyboard {
+                                row {
+                                    callback("Нажми меня", "ping", style = ButtonStyle.PRIMARY)
+                                }
+                            },
                         )
-                    ),
+                    }
+                }
+            }
+
+            // Обработка нажатий на inline-кнопки
+            update.callbackQuery?.let { callback ->
+                bot.answerCallbackQuery(
+                    callbackQueryId = callback.id,
+                    text = "Получено: ${callback.data}",
                 )
+                callback.message?.let { msg ->
+                    bot.sendMessage(
+                        chatId = msg.chat.id,
+                        text = "Кнопка нажата пользователем ${callback.from.firstName}!",
+                    )
+                }
             }
         }
     }
 }
 ```
+
+## Клавиатуры (DSL)
+
+```kotlin
+import ru.wb.chat.sdk.models.*
+
+val inline = inlineKeyboard {
+    row {
+        callback("Подтвердить", "confirm", style = ButtonStyle.SUCCESS)
+        url("Документация", "https://example.com")
+    }
+    row {
+        copy("Скопировать код", "WB-1234")
+        webApp("Открыть приложение", "https://app.example.com")
+    }
+}
+
+val reply = replyKeyboard(resizeKeyboard = true, oneTimeKeyboard = true) {
+    row {
+        text("Меню", style = ButtonStyle.PRIMARY)
+        contact("Отправить контакт")
+    }
+}
+```
+
+Для методов редактирования (`editMessageText`, `editMessageReplyMarkup`, `stopPoll`) используйте `inlineKeyboardMarkup { ... }`.
 
 ## Отправка файлов
 
