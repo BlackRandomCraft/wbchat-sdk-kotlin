@@ -31,6 +31,7 @@ dependencies {
 java {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
+    withSourcesJar()
 }
 
 kotlin {
@@ -48,6 +49,27 @@ publishing {
         create<MavenPublication>("mavenJava") {
             from(components["java"])
             artifactId = "wbchat-sdk-kotlin"
+        }
+    }
+    repositories {
+        maven {
+            name = "reposilite"
+            val isSnapshot = version.toString().endsWith("-SNAPSHOT")
+            url = uri(
+                if (isSnapshot) {
+                    "https://repo.blackrandcrf.ru/snapshots"
+                } else {
+                    "https://repo.blackrandcrf.ru/releases"
+                }
+            )
+            credentials {
+                username = providers.gradleProperty("reposiliteUsername")
+                    .orElse(providers.environmentVariable("REPOSILITE_USERNAME"))
+                    .orNull
+                password = providers.gradleProperty("reposilitePassword")
+                    .orElse(providers.environmentVariable("REPOSILITE_PASSWORD"))
+                    .orNull
+            }
         }
     }
 }
