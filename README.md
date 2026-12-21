@@ -17,7 +17,30 @@
 
 Библиотека собрана под **JVM 17+**. Зависимости Ktor Client, Coroutines и `kotlinx.serialization` объявлены как `api` и подтягиваются автоматически.
 
-### Вариант 1: Через JitPack (Gradle Kotlin DSL)
+### Вариант 1: Через Maven-репозиторий (Reposilite, рекомендуемый)
+
+Добавьте репозиторий в `settings.gradle.kts` (или в `repositories` вашего `build.gradle.kts`):
+
+```kotlin
+dependencyResolutionManagement {
+    repositories {
+        mavenCentral()
+        maven("https://repo.blackrandcrf.ru/releases")
+    }
+}
+```
+
+> Для `-SNAPSHOT` сборок используйте `maven("https://repo.blackrandcrf.ru/snapshots")`.
+
+Подключите SDK в `build.gradle.kts`:
+
+```kotlin
+dependencies {
+    implementation("ru.blackrandcrf.wb.chat:wbchat-sdk-kotlin:0.1.0")
+}
+```
+
+### Вариант 2: Через JitPack (Gradle Kotlin DSL)
 
 Добавьте репозиторий JitPack в `settings.gradle.kts` (или в `repositories` вашего `build.gradle.kts`):
 
@@ -40,12 +63,12 @@ dependencies {
 
 > Вместо `main-SNAPSHOT` можно указать конкретный тег релиза или короткий хеш коммита.
 
-### Вариант 2: Локальный Maven (`mavenLocal`)
+### Вариант 3: Локальный Maven (`mavenLocal`)
 
 Опубликуйте артефакт локально из корня репозитория `wbchat-sdk-kotlin`:
 
 ```bash
-./gradlew publishToMavenLocal
+gradle publishToMavenLocal
 ```
 
 Затем подключите его в своём проекте:
@@ -57,11 +80,11 @@ repositories {
 }
 
 dependencies {
-    implementation("ru.wb.chat:wbchat-sdk-kotlin:0.1.0")
+    implementation("ru.blackrandcrf.wb.chat:wbchat-sdk-kotlin:0.1.0")
 }
 ```
 
-### Вариант 3: Composite Build (подключение исходников)
+### Вариант 4: Composite Build (подключение исходников)
 
 Удобно при совместной разработке или отладке SDK. В `settings.gradle.kts` вашего проекта укажите путь к локальной копии репозитория:
 
@@ -73,7 +96,7 @@ includeBuild("../wbchat-sdk-kotlin")
 
 ```kotlin
 dependencies {
-    implementation("ru.wb.chat:wbchat-sdk-kotlin:0.1.0")
+    implementation("ru.blackrandcrf.wb.chat:wbchat-sdk-kotlin:0.1.0")
 }
 ```
 
