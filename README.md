@@ -83,7 +83,7 @@ repositories {
 }
 
 dependencies {
-    implementation("ru.blackrandcrf.wb.chat:wbchat-sdk-kotlin:0.1.0")
+    implementation("ru.blackrandcrf:wbchat-sdk-kotlin:0.1.0")
 }
 ```
 
@@ -99,7 +99,7 @@ includeBuild("../wbchat-sdk-kotlin")
 
 ```kotlin
 dependencies {
-    implementation("ru.blackrandcrf.wb.chat:wbchat-sdk-kotlin:0.1.0")
+    implementation("ru.blackrandcrf:wbchat-sdk-kotlin:0.1.0")
 }
 ```
 
@@ -107,9 +107,9 @@ dependencies {
 
 ```kotlin
 import kotlinx.coroutines.runBlocking
-import ru.wb.chat.sdk.*
-import ru.wb.chat.sdk.api.*
-import ru.wb.chat.sdk.models.*
+import ru.blackrandcrf.wbchat.*
+import ru.blackrandcrf.wbchat.api.*
+import ru.blackrandcrf.wbchat.models.*
 
 fun main() = runBlocking {
     val token = System.getenv("WB_BOT_TOKEN")
@@ -166,7 +166,7 @@ fun main() = runBlocking {
 ## Клавиатуры (DSL)
 
 ```kotlin
-import ru.wb.chat.sdk.models.*
+import ru.blackrandcrf.wbchat.models.*
 
 val inline = inlineKeyboard {
     row {
@@ -193,7 +193,7 @@ val reply = replyKeyboard(resizeKeyboard = true, oneTimeKeyboard = true) {
 
 ```kotlin
 import java.io.File
-import ru.wb.chat.sdk.models.InputFile
+import ru.blackrandcrf.wbchat.models.InputFile
 
 // По локальному файлу (multipart/form-data)
 client.sendPhoto(
