@@ -4,7 +4,7 @@ plugins {
     `maven-publish`
 }
 
-group = "ru.blackrandcrf.wb.chat"
+group = "ru.blackrandcrf"
 version = "0.1.0"
 
 repositories {
