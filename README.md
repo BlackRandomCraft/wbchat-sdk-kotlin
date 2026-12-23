@@ -30,13 +30,16 @@ dependencyResolutionManagement {
 }
 ```
 
-> Для `-SNAPSHOT` сборок используйте `maven("https://repo.blackrandcrf.ru/snapshots")`.
+> Для `-SNAPSHOT` сборок подключите репозиторий `maven("https://repo.blackrandcrf.ru/snapshots")` и укажите версию с суффиксом `-SNAPSHOT`, например `0.1.0-SNAPSHOT`.
 
 Подключите SDK в `build.gradle.kts`:
 
 ```kotlin
 dependencies {
-    implementation("ru.blackrandcrf:wbchat-sdk-kotlin:0.1.0")
+    // Релиз
+    implementation("ru.blackrandcrf.wb.chat:wbchat-sdk-kotlin:0.1.0")
+    // Или актуальный снапшот из ветки main
+    // implementation("ru.blackrandcrf.wb.chat:wbchat-sdk-kotlin:0.1.0-SNAPSHOT")
 }
 ```
 
@@ -209,3 +212,23 @@ client.sendDocument(
 ## Обработка ошибок
 
 Ошибки API (`ok = false`) выбрасываются как `WbChatApiException` с полями `errorCode`, `description`, `retryAfter` (для 429). В `WbChatConfig(maxRetriesOn429 = ...)` можно включить автоматический повтор при rate limit.
+
+## Версионирование и релизы
+
+Версия артефакта вычисляется автоматически из Git-тегов формата `vX.Y.Z` (без ручной правки файлов):
+
+- Нет тегов → `0.1.0-SNAPSHOT`
+- На теге `v0.1.0` → `0.1.0` (pre-release тег `v0.2.0-rc.1` → `0.2.0-rc.1`)
+- Коммиты после тега `v0.1.0` → `0.1.1-SNAPSHOT` (после `v0.2.0-rc.1` → `0.2.0-SNAPSHOT`)
+
+Проверить текущую версию локально или переопределить её вручную:
+
+```bash
+gradle -q printVersion
+gradle publishToMavenLocal -Pversion=0.1.0
+```
+
+Публикация через GitHub Actions:
+
+- Push в `main` (или ручной `workflow_dispatch`) публикует `*-SNAPSHOT` в `https://repo.blackrandcrf.ru/snapshots`.
+- Push тега `vX.Y.Z` (например, `git tag v0.1.0 && git push origin v0.1.0`) публикует релиз в `https://repo.blackrandcrf.ru/releases` и создаёт GitHub Release с прикреплёнными JAR-файлами.

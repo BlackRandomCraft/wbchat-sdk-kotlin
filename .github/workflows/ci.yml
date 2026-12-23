@@ -4,10 +4,22 @@ on:
   push:
     branches:
       - main
+    tags:
+      - 'v*.*.*'
   pull_request:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      publish_snapshot:
+        description: 'Publish snapshot to Reposilite'
+        type: boolean
+        default: true
+      version_override:
+        description: 'Optional snapshot version override (e.g. 0.2.0-SNAPSHOT)'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -21,11 +33,14 @@ jobs:
     name: Build & Test (JDK 17)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Set up JDK 17
@@ -39,8 +54,24 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
+      - name: Resolve project version
+        id: version
+        env:
+          VERSION_OVERRIDE: ${{ inputs.version_override }}
+        run: |
+          if [ -n "$VERSION_OVERRIDE" ]; then
+            RESOLVED_VERSION="$(gradle -q printVersion --no-daemon -Pversion="$VERSION_OVERRIDE")"
+          else
+            RESOLVED_VERSION="$(gradle -q printVersion --no-daemon)"
+          fi
+          echo "version=$RESOLVED_VERSION" >> "$GITHUB_OUTPUT"
+          echo "Resolved version: $RESOLVED_VERSION"
+          echo "### Resolved Version: \`$RESOLVED_VERSION\`" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Build and run checks
-        run: gradle check --no-daemon
+        env:
+          RESOLVED_VERSION: ${{ steps.version.outputs.version }}
+        run: gradle check --no-daemon -Pversion="$RESOLVED_VERSION"
 
       - name: Upload test reports on failure
         if: failure()
@@ -51,17 +82,91 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  publish:
-    name: Publish to Reposilite
+  publish-snapshot:
+    name: Publish Snapshot to Reposilite
     needs: build
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish_snapshot)
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
     steps:
+      - name: Check snapshot version
+        id: check
+        env:
+          RESOLVED_VERSION: ${{ needs.build.outputs.version }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [[ "$RESOLVED_VERSION" != *-SNAPSHOT ]]; then
+            if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+              echo "::error::Snapshot publish requires a -SNAPSHOT version, got: $RESOLVED_VERSION"
+              exit 1
+            fi
+            echo "::notice::HEAD is on release tag ($RESOLVED_VERSION); skipping snapshot publish."
+            echo "should_publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.check.outputs.should_publish == 'true'
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        if: steps.check.outputs.should_publish == 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        if: steps.check.outputs.should_publish == 'true'
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Publish snapshot to Reposilite
+        if: steps.check.outputs.should_publish == 'true'
+        run: gradle publish --no-daemon -Pversion="$RESOLVED_VERSION"
+        env:
+          RESOLVED_VERSION: ${{ needs.build.outputs.version }}
+          REPOSILITE_USERNAME: ${{ secrets.REPOSILITE_USERNAME }}
+          REPOSILITE_PASSWORD: ${{ secrets.REPOSILITE_PASSWORD }}
+
+  publish-release:
+    name: Publish Release to Reposilite & GitHub
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+
+    steps:
+      - name: Validate release tag
+        id: tag
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          if [[ ! "$TAG_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Tag '$TAG_NAME' does not match SemVer format vX.Y.Z or vX.Y.Z-prerelease"
+            exit 1
+          fi
+          RELEASE_VERSION="${TAG_NAME#v}"
+          if [[ "$RELEASE_VERSION" == *-SNAPSHOT ]]; then
+            echo "::error::Release tag must not end with -SNAPSHOT: $TAG_NAME"
+            exit 1
+          fi
+          echo "version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
+
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Set up JDK 17
@@ -75,8 +180,29 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Publish to Reposilite
-        run: gradle publish --no-daemon
+      - name: Publish release to Reposilite
+        run: gradle publish --no-daemon -Pversion="$RELEASE_VERSION"
         env:
+          RELEASE_VERSION: ${{ steps.tag.outputs.version }}
           REPOSILITE_USERNAME: ${{ secrets.REPOSILITE_USERNAME }}
           REPOSILITE_PASSWORD: ${{ secrets.REPOSILITE_PASSWORD }}
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.ref_name }}
+          RELEASE_VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          EXTRA_ARGS=()
+          if [[ "$RELEASE_VERSION" == *-* ]]; then
+            EXTRA_ARGS+=(--prerelease)
+          fi
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            echo "GitHub Release $TAG_NAME already exists; skipping creation."
+          else
+            gh release create "$TAG_NAME" \
+              build/libs/*.jar \
+              --title "$TAG_NAME" \
+              --generate-notes \
+              "${EXTRA_ARGS[@]}"
+          fi
